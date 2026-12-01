@@ -1,3 +1,345 @@
-<Solution>
-  <Project Path="ml1DeliveryService/ml1DeliveryService.csproj" Id="06f4f474-9498-4c7d-9455-a0149b6bb02f" />
-</Solution>
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+class Order
+{
+    public int Number { get; set; }
+    public string Description { get; set; }
+    public double Weight { get; set; }
+    public double Distance { get; set; }
+
+    public Order(int number, string description, double weight, double distance)
+    {
+        Number = number;
+        Description = description;
+        Weight = weight;
+        Distance = distance;
+    }
+
+    public override string ToString()
+    {
+        return $"Замовлення №{Number}: {Description}, " +
+        $"вага: {Weight} кг, вiдстань: {Distance} км";
+    }
+}
+
+interface IPayment
+{
+    void Pay(double amount);
+}
+
+class CardPayment : IPayment
+{
+    public void Pay(double amount)
+    {
+        Console.WriteLine($"Оплачено карткою: {amount:F2} грн");
+    }
+}
+
+class CashPayment : IPayment
+{
+    public void Pay(double amount)
+    {
+        Console.WriteLine($"Оплачено готiвкою: {amount:F2} грн");
+    }
+}
+
+abstract class Transport
+{
+    public string Name { get; protected set; }
+    public bool IsBusy { get; set; }
+    public Order CurrentOrder { get; set; }
+
+    protected Transport(string name)
+    {
+        Name = name;
+        IsBusy = false;
+    }
+
+    public abstract double CalculateCost(Order order);
+
+    public virtual bool CanTake(Order order)
+    {
+        return true;
+    }
+}
+
+class Bike : Transport
+{
+    public Bike() : base("Велосипед") { }
+
+    public override double CalculateCost(Order order)
+    {
+        return 20 + 5 * order.Distance;
+    }
+
+    public override bool CanTake(Order order)
+    {
+        return order.Weight <= 10 && order.Distance <= 10;
+    }
+}
+
+class Car : Transport
+{
+    public Car() : base("Автомобiль") { }
+
+    public override double CalculateCost(Order order)
+    {
+        return 50 + 8 * order.Distance + order.Weight;
+    }
+}
+
+
+class Truck : Transport
+{
+    public Truck() : base("Вантажiвка") { }
+
+    public override double CalculateCost(Order order)
+    {
+        return 200 + 15 * order.Distance + 0.5 * order.Weight;
+    }
+}
+
+
+class DeliveryService
+{
+    private List<Transport>
+        transports = new List<Transport>
+            ();
+    private List<Order>
+        activeOrders = new List<Order>
+            ();
+    private List<Order>
+        deliveryHistory = new List<Order>();
+
+    public void AddTransport(Transport transport)
+    {
+        transports.Add(transport);
+        Console.WriteLine($"Додано транспорт: {transport.Name}");
+    }
+
+    public void AddOrder(Order order)
+    {
+        activeOrders.Add(order);
+        Console.WriteLine($"Додано {order}");
+    }
+
+    public void ShowDeliveryCosts(Order order)
+    {
+        Console.WriteLine($"\nВартiсть доставки замовлення №{order.Number}:");
+
+        foreach (Transport transport in transports)
+        {
+            if (transport.CanTake(order))
+            {
+                Console.WriteLine(
+                    $"{transport.Name}: {transport.CalculateCost(order):F2} грн");
+            }
+            else
+            {
+                Console.WriteLine(
+                    $"{transport.Name}: не може доставити це замовлення");
+            }
+        }
+    }
+
+    public bool AssignOrder(int orderNumber, Transport transport)
+    {
+        Order order = activeOrders.FirstOrDefault(
+            o => o.Number == orderNumber);
+
+        if (order == null)
+        {
+            Console.WriteLine($"Замовлення №{orderNumber} не знайдено.");
+            return false;
+        }
+
+        if (!transports.Contains(transport))
+        {
+            Console.WriteLine("Цей транспорт не належить службi доставки.");
+            return false;
+        }
+
+        if (transport.IsBusy)
+        {
+            Console.WriteLine($"{transport.Name} вже зайнятий.");
+            return false;
+        }
+
+        if (!transport.CanTake(order))
+        {
+            Console.WriteLine(
+                $"{transport.Name} не може взяти замовлення №{orderNumber}.");
+            return false;
+        }
+
+        transport.CurrentOrder = order;
+        transport.IsBusy = true;
+
+        Console.WriteLine(
+            $"Замовлення №{orderNumber} призначено: {transport.Name}.");
+
+        return true;
+    }
+
+    public void DeliverOrder(Transport transport, IPayment payment)
+    {
+        if (!transports.Contains(transport))
+        {
+            Console.WriteLine("Транспорт не належить службi доставки.");
+            return;
+        }
+
+        if (!transport.IsBusy || transport.CurrentOrder == null)
+        {
+            Console.WriteLine($"{transport.Name} не має активного замовлення.");
+            return;
+        }
+
+        Order order = transport.CurrentOrder;
+        double cost = transport.CalculateCost(order);
+
+        Console.WriteLine($"\nДоставка замовлення №{order.Number}...");
+
+        payment.Pay(cost);
+
+        activeOrders.Remove(order);
+        deliveryHistory.Add(order);
+
+        transport.CurrentOrder = null;
+        transport.IsBusy = false;
+
+        Console.WriteLine(
+            $"Замовлення №{order.Number} успiшно доставлено!");
+        Console.WriteLine($"{transport.Name} тепер вільний.");
+    }
+
+    public void ShowActiveOrders()
+    {
+        Console.WriteLine("\n========== АКТИВНI ЗАМОВЛЕННЯ ==========");
+
+        if (activeOrders.Count == 0)
+        {
+            Console.WriteLine("Активних замовлень немає.");
+            return;
+        }
+
+        foreach (Order order in activeOrders)
+        {
+            Console.WriteLine(order);
+        }
+    }
+
+    public void ShowDeliveryHistory()
+    {
+        Console.WriteLine("\n========== IСТОРIЯ ДОСТАВОК ==========");
+
+        if (deliveryHistory.Count == 0)
+        {
+            Console.WriteLine("Iсторiя доставок порожня.");
+            return;
+        }
+
+        foreach (Order order in deliveryHistory)
+        {
+            Console.WriteLine(order);
+        }
+    }
+
+    public void ShowTransportStatus()
+    {
+        Console.WriteLine("\n========== СТАН ТРАНСПОРТУ ==========");
+
+        foreach (Transport transport in transports)
+        {
+            string status = transport.IsBusy ? "Зайнятий" : "Вiльний";
+
+            Console.WriteLine(
+                $"{transport.Name}: {status}");
+        }
+    }
+}
+
+class Program
+{
+    static void Main(string[] args)
+    {
+        DeliveryService service = new DeliveryService();
+
+        Console.WriteLine("СТВОРЕННЯ ТРАНСПОРТУ");
+
+        Bike bike = new Bike();
+        Car car = new Car();
+        Truck truck = new Truck();
+
+        service.AddTransport(bike);
+        service.AddTransport(car);
+        service.AddTransport(truck);
+
+        Console.WriteLine("\nСТВОРЕННЯ ЗАМОВЛЕНЬ");
+
+        Order order1 = new Order(
+            1, "Документи", 2, 5);
+
+        Order order2 = new Order(
+            2, "Побутова технiка", 15, 20);
+
+        Order order3 = new Order(
+            3, "Продукти", 8, 8);
+
+        Order order4 = new Order(
+            4, "Меблi", 100, 30);
+
+        service.AddOrder(order1);
+        service.AddOrder(order2);
+        service.AddOrder(order3);
+        service.AddOrder(order4);
+
+        Console.WriteLine("\nПЕРЕВIРКА ВАРТОСТI ДОСТАВКИ");
+
+        service.ShowDeliveryCosts(order1);
+        service.ShowDeliveryCosts(order2);
+        service.ShowDeliveryCosts(order3);
+        service.ShowDeliveryCosts(order4);
+
+        service.ShowActiveOrders();
+
+        Console.WriteLine("\nПРИЗНАЧЕННЯ ЗАМОВЛЕНЬ");
+
+        service.AssignOrder(1, bike);
+
+        service.AssignOrder(3, bike);
+
+        service.AssignOrder(2, car);
+
+        service.AssignOrder(4, truck);
+
+        service.AssignOrder(99, bike);
+
+        service.ShowTransportStatus();
+
+        Console.WriteLine("\nДОСТАВКА ТА ОПЛАТА");
+
+        service.DeliverOrder(bike, new CardPayment());
+
+        service.DeliverOrder(car, new CashPayment());
+
+        service.AssignOrder(3, bike);
+
+        service.DeliverOrder(bike, new CardPayment());
+
+        service.DeliverOrder(truck, new CashPayment());
+
+        service.DeliverOrder(truck, new CashPayment());
+
+        service.ShowTransportStatus();
+
+        service.ShowActiveOrders();
+
+        service.ShowDeliveryHistory();
+
+        Console.WriteLine("\nРоботу програми завершено.");
+    }
+}
